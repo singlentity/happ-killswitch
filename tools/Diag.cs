@@ -6,6 +6,11 @@ using HappKs;
 static class Diag {
     static int Main() {
         try {
+            if (Environment.GetCommandLineArgs().Length > 1 && Environment.GetCommandLineArgs()[1] == "update") {
+                string tag = WinUpdates.LatestTag();
+                Console.WriteLine("latest=" + tag + " newerThan4.0.0=" + Updates.Newer("4.0.0", tag) + " newerThanThis=" + Updates.Newer(AppInfo.Version, tag));
+                return 0;
+            }
             var b = new WinSystem(); Snapshot s; Firewall fw;
             b.Read(b.LoadSettings(), out s, out fw);
             Console.WriteLine("read ok: adapters=" + s.Adapters.Count + " bestV4=" + s.BestV4 + " client=" + s.ClientRunning
