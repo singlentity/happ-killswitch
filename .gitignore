@@ -1,0 +1,8 @@
+build/
+*.exe
+*.pdb
+settings.json
+*.log
+dist/
+bin/
+obj/

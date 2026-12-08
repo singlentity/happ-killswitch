@@ -1,0 +1,7 @@
+{
+  "client": "Happ",
+  "cores": ["xray", "sing-box"],
+  "tunnel": null,
+  "dhcp": true,
+  "servers": [ { "address": "203.0.113.10", "port": 443, "protocol": "tcp" } ]
+}

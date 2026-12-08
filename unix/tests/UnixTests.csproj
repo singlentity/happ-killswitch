@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Linux/macOS logic on fake command output. No UI, no Program.cs, no real commands. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net9.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../src/Core.cs;../../src/Lang.cs;../../src/LangText.cs;../../src/LangInfo.cs;../../src/Json.cs;../UnixParse.cs;../UnixSystem.cs;UnixTests.cs" />
+    <None Include="../Program.cs;../UnixSystem.cs;../UnixParse.cs" LinkBase="src" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>
