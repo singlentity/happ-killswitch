@@ -37,6 +37,10 @@ public static partial class L {
           "server VPN", "VPN sunucusu", "serwer VPN", "VPN サーバー", "VPN 서버", "server VPN", "máy chủ VPN");
         K("item_site", "сайт без VPN", "site outside VPN", "сайт без VPN", "绕过 VPN 的网站", "web sin VPN", "site sem VPN", "Seite ohne VPN",
           "site hors VPN", "sito senza VPN", "VPN dışı site", "strona bez VPN", "VPN 外のサイト", "VPN 우회 사이트", "situs tanpa VPN", "trang ngoài VPN");
+        K("upd_banner", "Вышла версия {0} — скачать", "Version {0} is out — download", "Вийшла версія {0} — завантажити", "新版本 {0} 已发布 — 下载",
+          "Ya está la versión {0} — descargar", "Saiu a versão {0} — baixar", "Version {0} ist da — herunterladen", "La version {0} est sortie — télécharger",
+          "È uscita la versione {0} — scarica", "{0} sürümü çıktı — indir", "Wyszła wersja {0} — pobierz", "バージョン {0} 公開 — ダウンロード",
+          "버전 {0} 출시 — 다운로드", "Versi {0} sudah rilis — unduh", "Đã có phiên bản {0} — tải về");
         K("item_conns", "{0} подключ.", "{0} conn.", "{0} з’єдн.", "{0} 个连接", "{0} conex.", "{0} conex.", "{0} Verb.", "{0} connex.", "{0} conn.",
           "{0} bağl.", "{0} poł.", "接続 {0}", "연결 {0}", "{0} kon.", "{0} kết nối");
         K("d_takeover", "Новая защита встанет поверх старой, потом старая будет удалена. Связь не прерывается.",

@@ -118,6 +118,14 @@ static class Tests {
         v = Screens.Build(busy, Fake.Fw(armed: true), picked);
         T.Ok(!v.NeedsPick, "при включённой защите список скрыт: сервер меняют выключив защиту");
 
+        T.Group("Обновления");
+        T.Ok(Updates.Newer("4.1.0", "v4.2.0") && Updates.Newer("4.1.0", "v4.1.1") && Updates.Newer("4.1.0", "5.0"), "новая версия на GitHub замечена");
+        T.Ok(!Updates.Newer("4.1.0", "v4.1.0") && !Updates.Newer("4.1.0", "v4.0.9") && !Updates.Newer("4.10.0", "v4.9.0"), "та же или старая — плашки нет");
+        T.Ok(!Updates.Newer("4.1.0", "latest") && !Updates.Newer("4.1.0", null) && !Updates.Newer("4.1.0", "v4.2.0.1.5"), "непонятный тег — плашки нет");
+        T.Ok(Json.ReleaseTag("{\"tag_name\":\"v4.2.0\",\"draft\":false,\"prerelease\":false,\"assets\":[]}") == "v4.2.0"
+             && Json.ReleaseTag("{\"tag_name\":\"v5.0.0\",\"prerelease\":true}") == null && Json.ReleaseTag("{\"message\":\"Not Found\"}") == null, "ответ GitHub разбирается, черновики и бета пропускаются");
+        T.Ok(Updates.Pretty("v4.2.0") == "4.2.0" && L.T("upd_banner", "4.2.0").Contains("4.2.0"), "текст плашки с номером версии");
+
         T.Group("Языки");
         string miss; T.Ok(L.Complete(out miss), "все строки переведены на все " + L.Codes.Length + " языков" + (miss == null ? "" : " (нет: " + miss + ")"));
         T.Ok(L.Norm("zh-CN") == "zh" && L.Norm("be-BY") == "ru" && L.Norm("pt_BR.UTF-8") == "pt" && L.Norm("xx") == "en" && L.Norm(null) == "en", "язык системы определяется");

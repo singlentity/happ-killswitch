@@ -227,6 +227,23 @@ public sealed class WinSystem : IBackend {
     }
 }
 
+// Newest release on GitHub: one GET of public data, nothing about the user is sent.
+public static class WinUpdates {
+    public static string LatestTag() {
+        ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+        var rq = (HttpWebRequest)WebRequest.Create(AppInfo.LatestApi);
+        rq.UserAgent = "HappKillSwitch/" + AppInfo.Version; rq.Accept = "application/vnd.github+json";
+        rq.Timeout = 8000; rq.ReadWriteTimeout = 8000;
+        using (var r = rq.GetResponse()) using (var sr = new StreamReader(r.GetResponseStream(), Encoding.UTF8))
+            return Json.ReleaseTag(sr.ReadToEnd());
+    }
+    /// Through Explorer: the browser opens as the user, not with the admin rights of this window.
+    public static void OpenPage() {
+        try { Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), "\"" + AppInfo.LatestPage + "\"") { UseShellExecute = false }); }
+        catch (Exception e) { ErrorLog.Write("open release page: " + e); }
+    }
+}
+
 // Last errors with full details, for diagnosis: %APPDATA%\HappKillSwitch\error.log (local only).
 public static class ErrorLog {
     public static string PathName(string file = "error.log") {

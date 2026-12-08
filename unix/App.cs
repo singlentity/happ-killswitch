@@ -65,7 +65,14 @@ public sealed class MainWindow : Window {
         face.InfoChanged += on => picker.IsVisible = !on && !face.Busy && face.View.NeedsPick;
         poll.Tick += (s, e) => { if (!face.Busy && !face.ShowInfo && !picker.IsDropDownOpen) Reload(true); };
         KeyDown += (s, e) => { if (e.Key == Key.F5) Reload(false); };
-        if (autoload) Opened += (s, e) => { Reload(false); poll.Start(); };
+        if (autoload) Opened += (s, e) => { Reload(false); poll.Start(); CheckUpdate(); };
+    }
+
+    void CheckUpdate() {
+        Task.Run(() => UnixUpdates.LatestTag()).ContinueWith(t => {
+            if (t.IsFaulted || !Updates.Newer(AppInfo.Version, t.Result)) return;   // offline or up to date: no banner
+            Dispatcher.UIThread.Post(() => { face.UpdateTag = t.Result; face.InvalidateVisual(); });
+        });
     }
 
     void Reload(bool quiet) {
@@ -109,6 +116,7 @@ public sealed class MainWindow : Window {
         picker.IsVisible = v.NeedsPick && !face.ShowInfo;
     }
 
+    public void PreviewUpdate(string tag) { face.UpdateTag = tag; face.InvalidateVisual(); }
     public void Preview(bool info) { face.ShowInfo = info; picker.IsVisible = !info && face.View.NeedsPick; face.InvalidateVisual(); }
 
     void ChooseLanguage() {
@@ -138,6 +146,7 @@ public sealed class MainWindow : Window {
             if (v.Armed) { if (await Ask(HappKs.Screens.AskOff)) Run("off", L.T("turning_off")); }
             else if (await Ask(HappKs.Screens.AskPanic)) Run("panic", L.T("restoring"));
         } else if (what == "lang") ChooseLanguage();
+        else if (what == "update") UnixUpdates.OpenPage();
     }
 
     Task<bool> Ask(string text) {
@@ -171,7 +180,8 @@ public sealed class Face : Control {
     public bool ShowInfo;
     public event Action<bool> InfoChanged;
     readonly Rect infoRect = new Rect(W - Pad - 18, 19, 18, 18);
-    Rect langRect; bool hoverLang;
+    Rect langRect, updRect; bool hoverLang, hoverUpd;
+    public string UpdateTag;                    // newer release on GitHub, shown as a banner
     public bool Busy = true;
     public event Action<string> Clicked;
     readonly DispatcherTimer anim = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(33) };
@@ -198,10 +208,11 @@ public sealed class Face : Control {
         bool b = !ShowInfo && !Busy && View.Button != null && btnRect.Contains(p);
         bool l = !ShowInfo && HappKs.Screens.Secondary(View, Busy) != null && linkRect.Contains(p);
         bool g = !ShowInfo && langRect.Contains(p);
-        if (b != hoverBtn || l != hoverLink || g != hoverLang) { hoverBtn = b; hoverLink = l; hoverLang = g; InvalidateVisual(); }
-        Cursor = b || l || g ? new Cursor(StandardCursorType.Hand) : Cursor.Default;
+        bool u = !ShowInfo && UpdateTag != null && updRect.Contains(p);
+        if (b != hoverBtn || l != hoverLink || g != hoverLang || u != hoverUpd) { hoverBtn = b; hoverLink = l; hoverLang = g; hoverUpd = u; InvalidateVisual(); }
+        Cursor = b || l || g || u ? new Cursor(StandardCursorType.Hand) : Cursor.Default;
     }
-    protected override void OnPointerExited(PointerEventArgs e) { hoverBtn = hoverLink = hoverLang = false; SetInfo(false); InvalidateVisual(); }
+    protected override void OnPointerExited(PointerEventArgs e) { hoverBtn = hoverLink = hoverLang = hoverUpd = false; SetInfo(false); InvalidateVisual(); }
     void SetInfo(bool on) {
         if (on == ShowInfo) return;
         ShowInfo = on; InvalidateVisual();
@@ -210,6 +221,7 @@ public sealed class Face : Control {
     protected override void OnPointerReleased(PointerReleasedEventArgs e) {
         if (Clicked == null) return;
         var p = e.GetPosition(this);
+        if (!ShowInfo && UpdateTag != null && updRect.Contains(p)) { Clicked("update"); return; }
         if (!ShowInfo && langRect.Contains(p)) { Clicked("lang"); return; }
         if (Busy || ShowInfo) return;
         if (View.Button != null && btnRect.Contains(p)) Clicked("button");
@@ -228,9 +240,20 @@ public sealed class Face : Control {
     public override void Render(DrawingContext g) {
         g.FillRectangle(Pal.B(Pal.Bg), new Rect(0, 0, Bounds.Width, Bounds.Height));
 
-        At(g, T("KILL SWITCH", Heavy, 11, Pal.Grey), new Rect(Pad, 22, 200, 16), TextAlignment.Left);
         var code = T(L.Lang.ToUpperInvariant(), Heavy, 11, hoverLang ? Pal.White : Pal.Grey);
         langRect = new Rect(infoRect.X - 14 - code.Width, 18, code.Width + 4, 20);
+        // "KILL SWITCH", or a white banner in its place when a new version is out
+        if (UpdateTag == null) { updRect = default(Rect); At(g, T("KILL SWITCH", Heavy, 11, Pal.Grey), new Rect(Pad, 22, 200, 16), TextAlignment.Left); }
+        else {
+            string up = L.T("upd_banner", Updates.Pretty(UpdateTag)) + "  →";
+            double room = langRect.X - 12 - Pad - 22, upx = 12.5;
+            var ut = T(up, Semi, upx, Pal.Bg);
+            if (ut.Width > room) ut = T(up, Semi, upx * room / ut.Width, Pal.Bg);
+            updRect = new Rect(Pad - 6, 15, Math.Ceiling(ut.Width) + 22, 26);
+            g.FillRectangle(Pal.B(hoverUpd ? Pal.HoverWhite : Pal.White), updRect);
+            g.FillRectangle(Pal.B(Pal.Bg), new Rect(updRect.X + 9, updRect.Y + 11, 4, 4));   // the logo's square dot
+            g.DrawText(ut, new Point(updRect.X + 18, updRect.Y + (updRect.Height - ut.Height) / 2));
+        }
         At(g, code, langRect, TextAlignment.Right);
         var ic = ShowInfo ? Pal.White : Pal.Grey;
         g.DrawEllipse(null, new Pen(Pal.B(ic), 1.4), infoRect.Center, 9, 9);

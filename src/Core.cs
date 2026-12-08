@@ -2,6 +2,7 @@
 // Windows-specific code lives in WinSystem.cs; tests run this file alone.
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Net;
 using System.Net.Sockets;
@@ -509,5 +510,35 @@ public static class Screens {
     static void Set(View v, Look l, string title, string detail, string button, string action) {
         v.Look = l; v.Title = title; v.Detail = detail; v.Button = button; v.Action = action;
     }
+}
+
+// ---------------------------------------------------------------- updates
+
+public static class AppInfo {
+    public const string Version = "4.1.0";
+    public const string Repo = "singlentity/happ-killswitch";
+    public const string LatestApi = "https://api.github.com/repos/" + Repo + "/releases/latest";
+    public const string LatestPage = "https://github.com/" + Repo + "/releases/latest";
+}
+
+/// Compares this build with the newest GitHub release. Only the tag is read; nothing is sent.
+public static class Updates {
+    public static int[] Parse(string v) {
+        if (string.IsNullOrWhiteSpace(v)) return null;
+        v = v.Trim().TrimStart('v', 'V').Split('-', '+')[0];
+        var parts = v.Split('.');
+        if (parts.Length == 0 || parts.Length > 4) return null;
+        var n = new int[4];
+        for (int i = 0; i < parts.Length; i++) if (!int.TryParse(parts[i], NumberStyles.None, CultureInfo.InvariantCulture, out n[i])) return null;
+        return n;
+    }
+    /// The tag is a newer version than the one running. Unreadable tags never count.
+    public static bool Newer(string current, string tag) {
+        int[] a = Parse(current), b = Parse(tag);
+        if (a == null || b == null) return false;
+        for (int i = 0; i < 4; i++) if (a[i] != b[i]) return b[i] > a[i];
+        return false;
+    }
+    public static string Pretty(string tag) { return (tag ?? "").Trim().TrimStart('v', 'V'); }
 }
 }

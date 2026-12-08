@@ -31,9 +31,11 @@ static class UnixPreview {
                     Tuple.Create("1-pick", Screens.Build(busy, Fake.Fw(), new Settings()), false),
                     Tuple.Create("2-info", Screens.Build(busy, Fake.Fw(), new Settings()), true),
                     Tuple.Create("3-protected", Screens.Build(Fake.Snap(), Fake.Fw(armed: true), new Settings()), false),
+                    Tuple.Create("5-vpn-lost", Screens.Build(Fake.Snap(tunUp: false, peers: 0), Fake.Fw(armed: true), new Settings()), false),
+                    Tuple.Create("4-update", Screens.Build(Fake.Snap(), Fake.Fw(armed: true), new Settings()), false),
                 };
                 foreach (var c in cases) {
-                    w.Show(c.Item2); w.Preview(c.Item3);
+                    w.Show(c.Item2); w.Preview(c.Item3); w.PreviewUpdate(c.Item1 == "4-update" ? "v4.2.0" : null);
                     await Task.Delay(150);
                     var size = new PixelSize((int)w.ClientSize.Width, (int)w.ClientSize.Height);
                     using (var bmp = new RenderTargetBitmap(size)) { bmp.Render(w); bmp.Save(Path.Combine(dir, "unix-" + lang + "-" + c.Item1 + ".png")); }
@@ -45,4 +47,9 @@ static class UnixPreview {
         AppBuilder.Configure<KsApp>().UsePlatformDetect().WithInterFont().StartWithClassicDesktopLifetime(args);
         return 0;
     }
+}
+
+// The preview has no system layer: this stands in for it and does nothing.
+namespace HappKs {
+    static class UnixUpdates { public static string LatestTag() { return null; } public static void OpenPage() { } }
 }

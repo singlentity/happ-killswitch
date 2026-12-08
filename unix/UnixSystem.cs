@@ -279,4 +279,22 @@ public sealed class MacBackend : UnixBackend {
         foreach (var f in new[] { JournalPath, Path.Combine(StateDir, "pf.rules") }) if (File.Exists(f)) File.Delete(f);
     }
 }
+
+// Newest release on GitHub: one GET of public data, nothing about the user is sent.
+public static class UnixUpdates {
+    public static string LatestTag() {
+        using (var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(8) }) {
+            http.DefaultRequestHeaders.UserAgent.ParseAdd("HappKillSwitch/" + AppInfo.Version);
+            http.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
+            return Json.ReleaseTag(http.GetStringAsync(AppInfo.LatestApi).GetAwaiter().GetResult());
+        }
+    }
+    public static void OpenPage() {
+        try {
+            var psi = new System.Diagnostics.ProcessStartInfo(OperatingSystem.IsMacOS() ? "/usr/bin/open" : "xdg-open") { UseShellExecute = false };
+            psi.ArgumentList.Add(AppInfo.LatestPage);
+            System.Diagnostics.Process.Start(psi);
+        } catch (Exception) { }
+    }
+}
 }

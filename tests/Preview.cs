@@ -23,11 +23,11 @@ static class PreviewMain {
         return s;
     }
 
-    static void Render(string dir, string name, HappKs.View v, bool info) {
+    static void Render(string dir, string name, HappKs.View v, bool info, string update = null) {
         using (var f = new MainForm(new NoSystem(), false)) {
             f.StartPosition = FormStartPosition.Manual; f.Location = new Point(-3000, -3000); f.ShowInTaskbar = false;
             f.Show(); Application.DoEvents();
-            f.ShowInfo = info;
+            f.ShowInfo = info; f.UpdateTag = update;
             f.Show(v);
             using (var bmp = new Bitmap(f.ClientSize.Width, f.ClientSize.Height)) {
                 f.DrawToBitmap(bmp, new Rectangle(Point.Empty, f.ClientSize));
@@ -47,6 +47,7 @@ static class PreviewMain {
             L.Lang = lang;
             Render(dir, lang + "-1-pick", Screens.Build(Busy(), Fake.Fw(), new Settings()), false);
             Render(dir, lang + "-2-info", Screens.Build(Busy(), Fake.Fw(), new Settings()), true);
+            Render(dir, lang + "-7-update", Screens.Build(Fake.Snap(), Fake.Fw(armed: true), new Settings()), false, "v4.2.0");
             if (lang != "ru" && lang != "en") continue;
             Render(dir, lang + "-3-wrong-server", Screens.Build(Busy(), Fake.Fw(), wrong), false);
             Render(dir, lang + "-4-protected", Screens.Build(Fake.Snap(), Fake.Fw(armed: true), new Settings()), false);
@@ -56,4 +57,10 @@ static class PreviewMain {
         Console.WriteLine("ok");
         return 0;
     }
+}
+
+// The preview has no system layer: these stand in for it and do nothing.
+namespace HappKs {
+    static class WinUpdates { public static string LatestTag() { return null; } public static void OpenPage() { } }
+    static class ErrorLog { public static void Write(string text, string file = null) { } }
 }

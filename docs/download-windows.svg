@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="300" height="76" viewBox="0 0 300 76">
+  <rect x="1" y="1" width="298" height="74" fill="#ffffff" stroke="#0b0b0d" stroke-width="2"/>
+  <rect x="24" y="21" width="12" height="12" fill="#0b0b0d"/>
+  <text x="46" y="38" font-family="'Arial Black','Segoe UI Black','Helvetica Neue',Arial,sans-serif" font-weight="900" font-size="22" letter-spacing="0.5" fill="#0b0b0d">WINDOWS</text>
+  <text x="24" y="60" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" fill="#55555c">Скачать .exe · Windows 10 и 11</text>
+  <g stroke="#0b0b0d" stroke-width="3" fill="none" stroke-linecap="square">
+    <path d="M266 20 V44"/><path d="M256 35 L266 45 L276 35"/><path d="M255 54 H277"/>
+  </g>
+</svg>

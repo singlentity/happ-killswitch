@@ -25,6 +25,14 @@ public static class Json {
         return j;
     }
 
+    /// tag_name of a GitHub "latest release" answer; null if it is not one.
+    public static string ReleaseTag(string text) {
+        var d = Js.Deserialize<Dictionary<string, object>>(text); object o;
+        if (d == null || !d.TryGetValue("tag_name", out o) || !(o is string)) return null;
+        if ((d.TryGetValue("draft", out o) && o is bool && (bool)o) || (d.TryGetValue("prerelease", out o) && o is bool && (bool)o)) return null;
+        return (string)d["tag_name"];
+    }
+
     public static Settings ReadSettings(string text) {
         var d = Js.Deserialize<Dictionary<string, object>>(text) ?? new Dictionary<string, object>();
         var s = new Settings(); object o;

@@ -19,13 +19,15 @@ public sealed class MainForm : Form {
     readonly IBackend backend;
     Settings cfg;
     View view = new View { Look = Look.Busy, Title = L.T("checking") };
-    bool busy = true, hoverBtn, hoverLink, hoverLang;
+    bool busy = true, hoverBtn, hoverLink, hoverLang, hoverUpd;
+    public string UpdateTag;                    // newer release on GitHub, shown as a banner
+    Rectangle updRect;
     public bool ShowInfo;                       // the help card is open (hover on "i")
     int tick;
     readonly Timer anim = new Timer { Interval = 33 }, poll = new Timer { Interval = 3000 };
     readonly ComboBox picker = new ComboBox();
     readonly ContextMenuStrip langMenu = new ContextMenuStrip();
-    Font fLabel, fWord, fTitle, fBody, fRowL, fRowV, fBtn, fLink, fInfoT, fInfoH, fInfo;
+    Font fBadge, fLabel, fWord, fTitle, fBody, fRowL, fRowV, fBtn, fLink, fInfoT, fInfoH, fInfo;
     readonly Rectangle btnRect = new Rectangle(Pad, H - 100, W - 2 * Pad, 48);
     readonly Rectangle infoRect = new Rectangle(W - Pad - 18, 19, 18, 18);
     Rectangle linkRect, langRect;
@@ -71,9 +73,16 @@ public sealed class MainForm : Form {
         anim.Tick += delegate { tick++; Invalidate(new Rectangle((int)((Cx - R - 4) * k), (int)((Cy - R - 4) * k), (int)((2 * R + 8) * k), (int)((2 * R + 8) * k))); };
         poll.Tick += delegate { if (!busy && !ShowInfo && !picker.DroppedDown) Reload(true); };
         MouseMove += OnMove; MouseClick += OnClick;
-        MouseLeave += delegate { hoverBtn = hoverLink = hoverLang = false; SetInfo(false); Invalidate(); };
+        MouseLeave += delegate { hoverBtn = hoverLink = hoverLang = hoverUpd = false; SetInfo(false); Invalidate(); };
         KeyDown += (s, e) => { if (e.KeyCode == Keys.F5) Reload(false); };
-        if (autoload) { anim.Start(); Shown += delegate { DarkTitle(); Reload(false); poll.Start(); }; }
+        if (autoload) { anim.Start(); Shown += delegate { DarkTitle(); Reload(false); poll.Start(); CheckUpdate(); }; }
+    }
+
+    void CheckUpdate() {
+        Task.Run(() => WinUpdates.LatestTag()).ContinueWith(t => {
+            if (t.IsFaulted || !Updates.Newer(AppInfo.Version, t.Result)) return;   // offline or up to date: no banner
+            BeginInvoke(new Action(() => { UpdateTag = t.Result; Invalidate(); }));
+        });
     }
 
     // ------------------------------------------------------------ fonts (CJK needs its own family)
@@ -85,7 +94,7 @@ public sealed class MainForm : Form {
         string heavy = Family("Gotham Black", "Montserrat Black", "Segoe UI Black", "Arial Black");
         string ui = cjk ?? Family("Segoe UI Variable Text", "Segoe UI"), semi = cjk ?? "Segoe UI Semibold";
         string mono = cjk ?? Family("Cascadia Mono", "Consolas");
-        fLabel = Px(heavy, 11); fWord = Px(heavy, 78); fTitle = Px(semi, 20, cjk != null);
+        fLabel = Px(heavy, 11); fBadge = Px(semi, 12.5f, cjk != null); fWord = Px(heavy, 78); fTitle = Px(semi, 20, cjk != null);
         fBody = Px(ui, 13.5f); fRowL = Px(ui, 13); fRowV = Px(mono, 13);
         fBtn = Px(cjk ?? Family("Segoe UI Black", "Arial Black"), 14, cjk != null); fLink = Px(ui, 13);
         fInfoT = Px(semi, 16, cjk != null); fInfoH = Px(semi, 13.5f, cjk != null); fInfo = Px(ui, 13);
@@ -189,12 +198,14 @@ public sealed class MainForm : Form {
         bool b = !ShowInfo && !busy && view.Button != null && btnRect.Contains(pt);
         bool l = !ShowInfo && Screens.Secondary(view, busy) != null && linkRect.Contains(pt);
         bool g = !ShowInfo && langRect.Contains(pt);
-        if (b != hoverBtn || l != hoverLink || g != hoverLang) { hoverBtn = b; hoverLink = l; hoverLang = g; Invalidate(); }
-        Cursor = b || l || g ? Cursors.Hand : Cursors.Default;
+        bool u = !ShowInfo && UpdateTag != null && updRect.Contains(pt);
+        if (b != hoverBtn || l != hoverLink || g != hoverLang || u != hoverUpd) { hoverBtn = b; hoverLink = l; hoverLang = g; hoverUpd = u; Invalidate(); }
+        Cursor = b || l || g || u ? Cursors.Hand : Cursors.Default;
     }
 
     void OnClick(object s, MouseEventArgs e) {
         var pt = Unscale(e.Location);
+        if (!ShowInfo && UpdateTag != null && updRect.Contains(pt)) { WinUpdates.OpenPage(); return; }
         if (!ShowInfo && langRect.Contains(pt)) {
             foreach (ToolStripMenuItem it in langMenu.Items) it.Checked = (string)it.Tag == L.Lang;
             langMenu.Show(this, new Point((int)((W - Pad - 120) * k), (int)(40 * k)));
@@ -222,12 +233,23 @@ public sealed class MainForm : Form {
         g.SmoothingMode = SmoothingMode.AntiAlias; g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
         g.Clear(Style.Bg); g.ScaleTransform(k, k);
 
-        Txt(g, "KILL SWITCH", fLabel, new RectangleF(Pad, 20, 200, 16), Style.Grey, StringAlignment.Near);
-
         // language code + "i"
         string code = L.Lang.ToUpperInvariant();
         float cw = g.MeasureString(code, fLabel).Width;
         langRect = new Rectangle((int)(infoRect.X - 14 - cw), 18, (int)cw + 4, 20);
+
+        // "KILL SWITCH", or a white banner in its place when a new version is out
+        if (UpdateTag == null) { updRect = Rectangle.Empty; Txt(g, "KILL SWITCH", fLabel, new RectangleF(Pad, 20, 200, 16), Style.Grey, StringAlignment.Near); }
+        else {
+            string up = L.T("upd_banner", Updates.Pretty(UpdateTag)) + "  →";
+            float room = langRect.X - 12 - Pad - 22;
+            var f = Fit(g, up, fBadge, room);
+            float tw = g.MeasureString(up, f).Width;
+            updRect = new Rectangle(Pad - 6, 15, (int)Math.Ceiling(tw) + 22, 26);
+            using (var b = new SolidBrush(hoverUpd ? Style.HoverWhite : Style.White)) g.FillRectangle(b, updRect);
+            using (var b = new SolidBrush(Style.Bg)) g.FillRectangle(b, updRect.X + 9, updRect.Y + 11, 4, 4);   // the logo's square dot
+            Txt(g, up, f, new RectangleF(updRect.X + 18, updRect.Y, updRect.Width - 18, updRect.Height), Style.Bg, StringAlignment.Near);
+        }
         Txt(g, code, fLabel, langRect, hoverLang ? Style.White : Style.Grey, StringAlignment.Far);
         using (var p = new Pen(ShowInfo ? Style.White : Style.Grey, 1.4f)) g.DrawEllipse(p, infoRect);
         using (var f = new Font("Georgia", 11f, FontStyle.Bold | FontStyle.Italic, GraphicsUnit.Pixel))
