@@ -46,3 +46,19 @@ jobs:
             dist/*.tar.gz
             run/screen.png
             run/*.log
+  # Manual run only: the published installer, exactly as in the README.
+  installer:
+    if: github.event_name == 'workflow_dispatch'
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    steps:
+      - name: Install from the release and start
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/${{ github.repository }}/main/install-macos.sh | sh
+          for i in $(seq 1 30); do pgrep -x happ-killswitch && break; sleep 1; done
+          sleep 10
+          pgrep -x happ-killswitch
