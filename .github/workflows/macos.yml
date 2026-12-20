@@ -1,0 +1,48 @@
+# Builds, signs (ad-hoc) and really starts the macOS app on both kinds of Mac.
+name: macOS
+on:
+  push:
+    paths: [".github/workflows/macos.yml", "src/**", "unix/**", "tools/pack.py"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  app:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: macos-15, arch: arm64 }
+          - { runner: macos-15-intel, arch: x64 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 9.0.x }
+      - name: Tests
+        run: |
+          dotnet build unix/tests/UnixTests.csproj -c Release -nologo -v q -o build/unix-tests
+          dotnet build/unix-tests/UnixTests.dll
+      - name: Build and sign
+        run: |
+          dotnet publish unix/HappKillSwitch.csproj -c Release -r osx-${{ matrix.arch }} -nologo -v q -o build/osx-${{ matrix.arch }}
+          python3 -I tools/pack.py
+      - name: Start the packed app
+        run: |
+          mkdir run && tar -xzf dist/HappKillSwitch-macos-${{ matrix.arch }}.tar.gz -C run
+          codesign --verify --deep --strict --verbose=2 run/HappKillSwitch.app
+          open --stdout "$PWD/run/out.log" --stderr "$PWD/run/err.log" run/HappKillSwitch.app
+          for i in $(seq 1 30); do pgrep -x happ-killswitch && break; sleep 1; done
+          sleep 10   # must still be alive after start-up, not just spawned
+          screencapture -x run/screen.png || true
+          cat run/out.log run/err.log || true
+          pgrep -x happ-killswitch
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: macos-${{ matrix.arch }}
+          path: |
+            dist/*.tar.gz
+            run/screen.png
+            run/*.log
