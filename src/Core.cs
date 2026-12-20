@@ -108,6 +108,7 @@ public sealed class Journal {
     public string Tunnel; public List<Endpoint> Endpoints = new List<Endpoint>();
     public List<string> TunnelAddresses = new List<string>();  // the guard lets these local addresses out
     public List<string> TookOver = new List<string>();
+    public bool ByAddress;             // macOS: the tunnel is also recognised by its address (utunN gets renumbered)
 }
 
 // ---------------------------------------------------------------- detection
@@ -189,7 +190,7 @@ public static class Logic {
     public static Policy BuildPolicy(Detection d, List<Endpoint> servers, List<string> programs, bool dhcp, bool bindPrograms = true) {
         if (d.Mode == Mode.Unknown) throw new KsError(L.T("d_cantdetect", string.Join("; ", d.Missing)));
         if (servers == null || servers.Count == 0) throw new KsError(L.T("e_noserver"));
-        if (programs == null || programs.Count == 0) throw new KsError(L.T("e_nocore"));
+        if (bindPrograms && (programs == null || programs.Count == 0)) throw new KsError(L.T("e_nocore"));
         var p = new Policy { Mode = d.Mode, Tunnel = d.Tunnel, Servers = servers.Distinct().ToList() };
         if (d.Tunnel != null) p.Rules.Add(new Rule { Id = "tunnel", Interface = d.Tunnel });
         int i = 0;
@@ -309,7 +310,10 @@ public static class Logic {
     public static bool TunnelUp(Snapshot s, Journal j) {
         if (j.Tunnel != null) {
             var a = s.ByName(j.Tunnel);
-            return a != null && a.Up && s.BestV4 == a.Index;
+            if (a != null && a.Up && s.BestV4 == a.Index) return true;
+            var best = j.ByAddress ? s.ByIndex(s.BestV4) : null;
+            return best != null && best.Up && best.Virtual
+                && best.Addresses.Any(x => !x.StartsWith("fe80", StringComparison.OrdinalIgnoreCase) && j.TunnelAddresses.Contains(x));
         }
         return s.ClientRunning && s.Peers.Any(p => j.Endpoints.Contains(p.Ep));
     }

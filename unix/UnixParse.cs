@@ -184,24 +184,26 @@ public static class UnixParse {
         }
     }
 
+    /// "no state": a stateful pass rule matches only a connection's first packet, so switching
+    /// protection on would cut Happ's live connection to the server. Incoming traffic is not filtered.
     public static string Pf(Policy p) {
         var sb = new StringBuilder();
-        sb.Append("pass out quick on lo0 all\n");
+        sb.Append("pass out quick on lo0 all no state\n");
         if (p.Tunnel != null) {
-            sb.Append("pass out quick on ").Append(Iface(p.Tunnel)).Append(" all\n");
+            sb.Append("pass out quick on ").Append(Iface(p.Tunnel)).Append(" all no state\n");
             // utunN can be renumbered on reconnect; its own addresses stay the same
             foreach (var a in p.TunnelAddresses) {
                 IPAddress ip; if (!IPAddress.TryParse(a.Split('%')[0], out ip) || IsLinkLocal(ip)) continue;
-                sb.Append("pass out quick ").Append(ip.AddressFamily == AddressFamily.InterNetwork ? "inet" : "inet6").Append(" from ").Append(Norm(ip)).Append(" to any\n");
+                sb.Append("pass out quick ").Append(ip.AddressFamily == AddressFamily.InterNetwork ? "inet" : "inet6").Append(" from ").Append(Norm(ip)).Append(" to any no state\n");
             }
         }
         foreach (var r in p.Rules.Where(r => r.Remote != null)) {
             var ip = IPAddress.Parse(r.Remote);
             sb.Append("pass out quick ").Append(ip.AddressFamily == AddressFamily.InterNetwork ? "inet" : "inet6")
-              .Append(" proto ").Append(r.Protocol).Append(" from any to ").Append(ip).Append(" port ").Append(r.Port).Append('\n');
+              .Append(" proto ").Append(r.Protocol).Append(" from any to ").Append(ip).Append(" port ").Append(r.Port).Append(" no state\n");
         }
-        if (p.Rules.Any(r => r.Id == "dhcp")) sb.Append("pass out quick inet proto udp from any port 68 to any port 67\n");
-        if (p.Rules.Any(r => r.Id == "ndp")) sb.Append("pass out quick inet6 proto icmp6 all\n");
+        if (p.Rules.Any(r => r.Id == "dhcp")) sb.Append("pass out quick inet proto udp from any port 68 to any port 67 no state\n");
+        if (p.Rules.Any(r => r.Id == "ndp")) sb.Append("pass out quick inet6 proto icmp6 all no state\n");
         sb.Append("block drop out quick all\n");
         return sb.ToString();
     }

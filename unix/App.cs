@@ -63,7 +63,7 @@ public sealed class MainWindow : Window {
         Content = new Panel { Children = { face, picker } };
         face.Clicked += OnClick;
         face.InfoChanged += on => picker.IsVisible = !on && !face.Busy && face.View.NeedsPick;
-        poll.Tick += (s, e) => { if (!face.Busy && !face.ShowInfo && !picker.IsDropDownOpen) Reload(true); };
+        poll.Tick += (s, e) => { if (!face.Busy && !face.ShowInfo && !picker.IsDropDownOpen && face.View.Action != "retry") Reload(true); };   // an error stays until it is read
         KeyDown += (s, e) => { if (e.Key == Key.F5) Reload(false); };
         if (autoload) Opened += (s, e) => { Reload(false); poll.Start(); CheckUpdate(); };
     }

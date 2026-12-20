@@ -2,7 +2,7 @@
 name: macOS
 on:
   push:
-    paths: [".github/workflows/macos.yml", "src/**", "unix/**", "tools/pack.py"]
+    paths: [".github/workflows/macos.yml", "src/**", "unix/**", "tools/pack.py", "tests/mac-pf.py"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -38,6 +38,10 @@ jobs:
           screencapture -x run/screen.png || true
           cat run/out.log run/err.log || true
           pgrep -x happ-killswitch
+      - name: What the program sees
+        run: run/HappKillSwitch.app/Contents/MacOS/happ-killswitch --diag
+      - name: Real firewall test
+        run: sudo CI=true python3 tests/mac-pf.py run/HappKillSwitch.app/Contents/MacOS/happ-killswitch
       - uses: actions/upload-artifact@v4
         if: always()
         with:

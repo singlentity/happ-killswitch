@@ -22,6 +22,7 @@ public static class Json {
             foreach (var kv in (Dictionary<string, object>)o) j.Outbound[kv.Key] = Convert.ToString(kv.Value);
         j.Endpoints = Endpoints(d, "endpoints");
         j.TunnelAddresses = Strings(d, "tunnelAddrs");
+        j.ByAddress = d.TryGetValue("byAddress", out o) && o is bool && (bool)o;
         return j;
     }
 

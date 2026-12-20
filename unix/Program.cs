@@ -33,6 +33,19 @@ static class UnixMain {
         return null;
     }
 
+    /// What the program sees, for bug reports: reads only, server addresses are masked.
+    static void Diag(UnixBackend backend) {
+        var cfg = backend.LoadSettings(); L.Lang = cfg.Lang ?? SystemLanguage();
+        Snapshot s; Firewall fw; backend.Read(cfg, out s, out fw);
+        Console.WriteLine("version " + AppInfo.Version + " | " + RuntimeInformation.OSDescription);
+        Console.WriteLine("happ running: " + s.ClientRunning + " | cores: " + s.CorePrograms.Count + " | proxy: " + s.ProxyEnabled + "/" + s.ProxyLoopback);
+        foreach (var a in s.Adapters)
+            if (a.Addresses.Count > 0) Console.WriteLine("  " + a.Name + (a.Up ? " up" : " down") + (a.Virtual ? " virtual" : "") + (a.Index == s.BestV4 ? " <- internet" : "") + (a.Index == s.BestV6 ? " <- ipv6" : ""));
+        foreach (var p in Logic.Ranked(s)) Console.WriteLine("  direct: " + p.Ep.Masked() + " x" + p.Connections);
+        var v = Screens.Build(s, fw, cfg);
+        Console.WriteLine(Screens.Word(v) + " | " + v.Title + " | " + v.Detail);
+    }
+
     [STAThread]
     static int Main(string[] args) {
         var backend = Backend();
@@ -45,6 +58,7 @@ static class UnixMain {
             try { backend.ApplyAsRoot(File.ReadAllText(args[1])); return 0; }
             catch (Exception e) { Console.Error.WriteLine(e is KsError ? e.Message : e.Message); return 1; }
         }
+        if (args.Length == 1 && args[0] == "--diag") { Diag(backend); return 0; }
         L.Lang = backend.LoadSettings().Lang ?? SystemLanguage();
         KsApp.Backend = backend;
         AppBuilder.Configure<KsApp>().UsePlatformDetect().WithInterFont().StartWithClassicDesktopLifetime(args);

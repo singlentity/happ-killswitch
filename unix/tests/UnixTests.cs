@@ -117,6 +117,7 @@ static class UnixTests {
         T.Ok(pf.Contains("pass out quick on happ-tun all") && pf.Contains("from 172.19.0.1 to any"), "pf: туннель по имени и по адресу (utun может смениться)");
         T.Ok(pf.Contains("inet proto tcp from any to 203.0.113.10 port 443") && pf.Contains("inet6 proto udp from any to 2001:db8:10::5 port 443"), "pf: сервер");
         T.Ok(!pf.Contains("port 53"), "pf: DNS мимо туннеля закрыт");
+        T.Ok(pfl.Take(pfl.Length - 1).All(l => l.StartsWith("pass out quick ") && l.EndsWith(" no state")), "pf: уже открытые соединения Happ не обрываются при включении");
         T.Throws(() => UnixParse.Iface("tun0\" accept"), "имя адаптера с кавычкой отклонено");
         T.Throws(() => UnixParse.Iface("tun0; flush ruleset"), "имя адаптера с командой отклонено");
         T.Ok(UnixParse.LaunchDaemon("/Library/Application Support/HappKillSwitch/pf.rules").Contains("RunAtLoad"), "macOS: правила возвращаются после перезагрузки");
@@ -218,10 +219,24 @@ static class UnixTests {
         fm.Out["route -n get"] = "interface: en0\n"; fm.Out["netstat"] = "";
         mac.Read(mcfg, out s, out fw);
         T.Ok(Screens.Build(s, fw, mcfg).Title == "VPN отключился", "macOS: туннель потерян → «VPN отключился»");
+        fm.Out["ifconfig"] = ifc.Replace("utun4", "utun9"); fm.Out["route -n get"] = "interface: utun9\n";
+        mac.Read(mcfg, out s, out fw);
+        T.Ok(Screens.Build(s, fw, mcfg).Title == "Защищено", "macOS: после переподключения utun сменил номер → снова «Защищено»");
         fm.Log.Clear();
         mac.Apply("off", null);
         T.Ok(fm.Log.Contains("pfctl -a " + UnixParse.PfAnchor + " -F rules") && fm.Log.Contains("pfctl -X 99887766"), "macOS: выключение снимает якорь и отпускает свой токен pf");
         T.Ok(!File.Exists(mac.JournalPath), "macOS: журнал удалён");
+        fm.Out["ifconfig"] = ifc; fm.Out["route -n get"] = "interface: utun4\n"; fm.Out["netstat"] = "tcp4 0 0 192.168.1.50.51000 203.0.113.10.443 ESTABLISHED\n";
+        fm.Out["ps -axo"] = "100 /Applications/Happ.app/Contents/PlugIns/Tunnel.appex/Contents/MacOS/Tunnel\n";
+        mac.Read(mcfg, out s, out fw); v = Screens.Build(s, fw, mcfg);
+        T.Ok(v.CanOn, "macOS: Happ из App Store (ядро внутри расширения, без отдельного xray)");
+        Directory.CreateDirectory(Path.Combine(mr, "Library/LaunchDaemons/com.happ.killswitch.plist"));   // the write will fail
+        fm.Log.Clear(); bool failed = false;
+        try { mac.Apply("on", v.Policy); } catch (Exception) { failed = true; }
+        T.Ok(failed && fm.Log.Contains("pfctl -a " + UnixParse.PfAnchor + " -F rules") && fm.Log.Contains("pfctl -X 99887766") && !File.Exists(mac.JournalPath), "macOS: сбой при включении → правила сняты, интернет не остаётся закрытым");
+        fm.Out["ps -axo"] = "100 /Applications/HappKillSwitch.app/Contents/MacOS/happ-killswitch\n";
+        mac.Read(mcfg, out s, out fw);
+        T.Ok(!s.ClientRunning, "собственное окно не принимается за Happ");
 
         // ------------------------------------------------------------------ static checks
         T.Group("Статические проверки");

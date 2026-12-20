@@ -74,11 +74,21 @@ public abstract class UnixBackend : IBackend {
     public static void FindProcesses(Snapshot s, Settings cfg, IEnumerable<Tuple<int, string>> procs) {
         var list = procs.ToList();
         string client = cfg.Client.ToLowerInvariant();
-        s.ClientRunning = list.Any(p => Path.GetFileName(p.Item2).ToLowerInvariant().Contains(client));
+        // The whole path: on macOS the VPN may live in an extension whose own name says nothing.
+        // Our own window has "happ" in its name too and must not count.
+        s.ClientRunning = list.Select(p => p.Item2.ToLowerInvariant())
+            .Any(p => p.Contains(client) && !p.Contains("killswitch") && !p.Contains("kill-switch"));
         s.CorePrograms = list.Where(p => cfg.Cores.Any(c => Path.GetFileName(p.Item2).Equals(c, StringComparison.OrdinalIgnoreCase)))
                              .Select(p => p.Item2).Distinct().ToList();
     }
 
+    // Where the system sends ordinary internet traffic. Reserved test addresses are no good here:
+    // VPN clients often route them past the tunnel. Only the route table is asked, nothing is sent.
+    protected static readonly string[] Probes = { "93.184.215.14", "151.101.1.140", "142.250.74.46" };
+    protected const string Probe6 = "2a00:1450:4001:81b::200e";
+    protected static string RouteDev(Func<string, string> dev) {
+        return Probes.Select(dev).Where(d => d != null).GroupBy(d => d).OrderByDescending(g => g.Count()).Select(g => g.Key).FirstOrDefault();
+    }
     protected static int IndexOf(Snapshot s, string dev) { var a = dev == null ? null : s.ByName(dev); return a == null ? -1 : a.Index; }
 
     // ------------------------------------------------------------ settings (~/.config/happ-killswitch)
@@ -156,8 +166,8 @@ public sealed class LinuxBackend : UnixBackend {
             ? Directory.GetDirectories(F("/sys/class/net")).Where(d => Directory.Exists(Path.Combine(d, "device"))).Select(Path.GetFileName)
             : Enumerable.Empty<string>());
         s.Adapters = UnixParse.LinuxAdapters(run.Run("ip", A("-j", "addr", "show")), phys);
-        s.BestV4 = IndexOf(s, UnixParse.LinuxRouteDev(run.Run("ip", A("-j", "route", "get", "198.51.100.1"), null, false)));
-        s.BestV6 = IndexOf(s, UnixParse.LinuxRouteDev(run.Run("ip", A("-j", "-6", "route", "get", "2001:db8::1"), null, false)));
+        s.BestV4 = IndexOf(s, RouteDev(ip => UnixParse.LinuxRouteDev(run.Run("ip", A("-j", "route", "get", ip), null, false))));
+        s.BestV6 = IndexOf(s, UnixParse.LinuxRouteDev(run.Run("ip", A("-j", "-6", "route", "get", Probe6), null, false)));
         FindProcesses(s, cfg, Procs(F("/proc")));
         var tun = new HashSet<string>(s.Adapters.Where(a => a.Virtual && a.Name != "lo").SelectMany(a => a.Addresses));
         s.Peers = UnixParse.Peers(UnixParse.LinuxSs(run.Run("ss", A("-Htn", "state", "established"), null, false)), tun);
@@ -234,8 +244,8 @@ public sealed class MacBackend : UnixBackend {
     protected override Snapshot ReadSnapshot(Settings cfg) {
         var s = new Snapshot();
         s.Adapters = UnixParse.MacAdapters(run.Run("/sbin/ifconfig", A()));
-        s.BestV4 = IndexOf(s, UnixParse.MacRouteDev(run.Run("/sbin/route", A("-n", "get", "198.51.100.1"), null, false)));
-        s.BestV6 = IndexOf(s, UnixParse.MacRouteDev(run.Run("/sbin/route", A("-n", "get", "-inet6", "2001:db8::1"), null, false)));
+        s.BestV4 = IndexOf(s, RouteDev(ip => UnixParse.MacRouteDev(run.Run("/sbin/route", A("-n", "get", ip), null, false))));
+        s.BestV6 = IndexOf(s, UnixParse.MacRouteDev(run.Run("/sbin/route", A("-n", "get", "-inet6", Probe6), null, false)));
         FindProcesses(s, cfg, UnixParse.MacPs(run.Run("/bin/ps", A("-axo", "pid=,comm="))));
         var tun = new HashSet<string>(s.Adapters.Where(a => a.Virtual).SelectMany(a => a.Addresses));
         s.Peers = UnixParse.Peers(UnixParse.MacNetstat(run.Run("/usr/sbin/netstat", A("-an", "-p", "tcp"), null, false)), tun);
@@ -264,10 +274,21 @@ public sealed class MacBackend : UnixBackend {
         run.Run("/sbin/pfctl", A("-n", "-a", UnixParse.PfAnchor, "-f", rules));          // syntax check only
         // pf reference: kept across re-apply, released on Off
         string token = Token() ?? UnixParse.PfToken(run.Run("/sbin/pfctl", A("-E"), null, false, true));
-        run.Run("/sbin/pfctl", A("-a", UnixParse.PfAnchor, "-f", rules));
-        run.Run("/sbin/pfctl", A("-a", OldAnchor, "-F", "rules"), null, false);           // older portable version
-        File.WriteAllText(Plist, UnixParse.LaunchDaemon(rules));
-        WriteJournal(p, new Dictionary<string, object> { { "token", token } });
+        bool fresh = !File.Exists(JournalPath);
+        try {
+            run.Run("/sbin/pfctl", A("-a", UnixParse.PfAnchor, "-f", rules));
+            run.Run("/sbin/pfctl", A("-a", OldAnchor, "-F", "rules"), null, false);       // older portable version
+            File.WriteAllText(Plist, UnixParse.LaunchDaemon(rules));
+            WriteJournal(p, new Dictionary<string, object> { { "token", token }, { "tunnelAddrs", p.TunnelAddresses }, { "byAddress", true } });
+        } catch (Exception) {
+            // Never leave the internet blocked while the window says OFF.
+            if (fresh) {
+                run.Run("/sbin/pfctl", A("-a", UnixParse.PfAnchor, "-F", "rules"), null, false);
+                if (token != null) run.Run("/sbin/pfctl", A("-X", token), null, false);
+                foreach (var f in new[] { Plist, rules }) try { File.Delete(f); } catch (Exception) { }
+            }
+            throw;
+        }
     }
 
     protected override void Off(bool removeOld) {
